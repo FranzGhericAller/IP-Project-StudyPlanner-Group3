@@ -137,14 +137,6 @@ export default function Settings() {
             {prefs ? (
               <div className="space-y-4 text-sm">
                 <div className="flex items-center justify-between">
-                  <span>Email Notifications</span>
-                  <Toggle
-                    label="Email notifications"
-                    on={prefs.emailNotifications}
-                    onClick={() => save("emailNotifications", !prefs.emailNotifications)}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
                   <span>Dark Mode</span>
                   <Toggle
                     label="Dark mode"
