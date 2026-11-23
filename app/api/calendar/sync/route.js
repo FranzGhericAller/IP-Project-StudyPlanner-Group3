@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { syncUserCalendar } from "@/lib/syncCalendar";
 import { syncUserTasks } from "@/lib/syncTasks";
+import { mergeTaskEvents } from "@/lib/mergeTaskEvents";
 
 export async function GET() {
   const session = await auth();
@@ -51,9 +52,18 @@ export async function POST() {
       return Response.json({ message: "Sign in with Google to sync your calendar." }, { status: 400 });
     }
 
+    // a task made in Google Calendar arrives twice (event + task). pair them up now that both are in.
+    // this has to run AFTER both syncs finish
+    let merged = 0;
+    try {
+      merged = await mergeTaskEvents(userId);
+    } catch (err) {
+      console.error("Merge failed:", err);
+    }
+
     return Response.json({
       ok: true,
-      count: ev.changed + tk.changed,
+      count: ev.changed + tk.changed + merged,
       lastSyncedAt: ev.lastSyncedAt,
       needsReconnect: tk.needsReconnect,
       tasksFailed,

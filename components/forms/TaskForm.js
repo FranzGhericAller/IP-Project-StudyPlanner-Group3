@@ -105,6 +105,10 @@ export default function TaskForm({ taskId, initial }) {
         />
       </Field>
 
+      <p className="-mt-2 mb-4 text-xs text-inksoft">
+        Google Tasks only keeps the date. The time stays in this planner.
+      </p>
+
       <p className="block text-sm font-medium mb-2">Priority</p>
       <div className="flex gap-2 mb-4">
         {Object.keys(priorityStyles).map((p) => {
