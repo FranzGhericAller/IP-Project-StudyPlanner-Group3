@@ -6,44 +6,43 @@ We describe the tables in `prisma/schema.prisma`. Prisma turns that file into SQ
 
 ## Tables
 
-### Used by the app now
-
 | Table | What it stores |
 |-------|----------------|
-| `users` | Accounts: name, email, password hash, settings |
-| `tasks` | To-do items: title, notes, priority, status, due date |
+| `users` | Accounts: name, email, password hash, settings (timezone, dark mode, auto-sync, weekly goal) |
+| `accounts` | Google logins linked to a user, with the tokens used to call Google's APIs |
 | `subjects` | Subject names like "Web Development", one list per user |
-| `events` | Calendar events: title, start, end, source |
-| `study_sessions` | Study time: start, end, minutes, linked task |
-
-### Ready for later features
-
-| Table | Planned use |
-|-------|-------------|
-| `accounts` | Google login accounts (used by Auth.js) |
-| `sessions`, `verification_tokens` | Required by Auth.js, not used with our cookie (JWT) login |
-| `resources` | Resource Center: Drive files, Notion pages, uploads, links |
-| `sync_states` | Google Calendar sync progress |
+| `tasks` | To-do items: title, notes, priority, status, due date, exam flag, Google Tasks ids |
+| `events` | Calendar events: title, start, end, exam flag, Google Calendar ids |
+| `study_sessions` | Study time: start, end, minutes, linked task. No end yet = the timer is running |
+| `resources` | Attachments of a task or event: Google Drive links and uploaded files |
+| `sync_states` | How far each Google sync got (sync token / last sync time) |
+| `sessions`, `verification_tokens` | Required by Auth.js but unused, because our login is a cookie (JWT) |
 
 ## How the tables connect
 
 ```mermaid
 erDiagram
+  users ||--o{ accounts : "logs in with"
   users ||--o{ tasks : has
   users ||--o{ subjects : has
   users ||--o{ events : has
   users ||--o{ study_sessions : has
+  users ||--o{ resources : has
+  users ||--o{ sync_states : has
   subjects |o--o{ tasks : groups
   subjects |o--o{ events : groups
   subjects |o--o{ study_sessions : groups
   tasks |o--o{ study_sessions : "studied for"
+  tasks |o--o{ resources : "attached to"
+  events |o--o{ resources : "attached to"
 ```
 
 In words:
 
-- One **user** has many tasks, subjects, events and study sessions.
+- One **user** has many tasks, subjects, events, study sessions and resources.
 - A **task**, **event** or **study session** can belong to one **subject** (optional).
 - A **study session** can be linked to one **task** (optional).
+- A **resource** is attached to one task **or** one event.
 
 ## Main columns
 
@@ -52,24 +51,25 @@ In words:
 | Column | Type | Notes |
 |--------|------|-------|
 | id | text (cuid) | Primary key |
-| name | text | |
-| email | text | Unique, so no two accounts share an email |
-| passwordHash | text | bcrypt hash, never the real password |
-| timezone, darkMode, autoSync... | various | Settings, planned |
+| name, email | text | Email is unique, so no two accounts share it |
+| passwordHash | text or null | bcrypt hash. Null for accounts made with Google |
+| timezone | text | Default `Asia/Manila`. Decides what "today" means |
+| darkMode, autoSync, autoSyncMinutes | various | Settings page |
+| weeklyGoalMin | number | Weekly study goal in minutes (default 600 = 10 h) |
 
 **tasks**
 
 | Column | Type | Notes |
 |--------|------|-------|
-| id | text (cuid) | Primary key |
-| userId | text | Owner (foreign key to users) |
-| subjectId | text or null | Foreign key to subjects |
-| title | text | |
-| notes | long text or null | |
+| id, userId, subjectId | text | Owner and optional subject |
+| title, notes | text | |
 | priority | `HIGH`, `MED`, `LOW` | Default `MED` |
 | status | `TODO`, `DONE` | Default `TODO` |
-| dueAt | date or null | |
-| completedAt | date or null | Set when marked done |
+| dueAt, completedAt | date or null | `completedAt` is set when marked done |
+| isExam | yes/no | Shows in the exam countdown |
+| source | `LOCAL` or `GTASKS` | `GTASKS` = imported from Google Tasks |
+| googleTaskListId, googleTaskId | text or null | Set when the task is linked to Google Tasks |
+| linkedGoogleEventId | text or null | Set when it was merged with a Calendar event |
 
 **events**
 
@@ -77,24 +77,38 @@ In words:
 |--------|------|-------|
 | id, userId, subjectId | text | Same idea as tasks |
 | title, description | text | |
-| startAt, endAt | date | |
-| source | `LOCAL` or `GCAL` | `LOCAL` = made in this app |
-| googleEventId, etag... | text or null | For Google sync later |
+| startAt, endAt, allDay | date / yes-no | |
+| isExam | yes/no | Shows in the exam countdown |
+| source | `LOCAL` or `GCAL` | `GCAL` = imported from Google Calendar |
+| googleCalendarId, googleEventId, etag | text or null | Set when linked to Google Calendar |
+| deletedAt | date or null | Set = deleted (hidden). See "soft delete" below |
+| mergedIntoTaskId | text or null | Set when this event was joined into a task |
 
 **study_sessions**
 
 | Column | Type | Notes |
 |--------|------|-------|
 | id, userId, subjectId, taskId | text | |
-| startedAt, endedAt | date | |
+| startedAt, endedAt | date | `endedAt` empty = timer still running |
 | durationMin | number | Minutes studied |
+
+**resources**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id, userId, subjectId, taskId, eventId | text | |
+| provider | `DRIVE`, `LOCAL`, `LINK` | Drive link, uploaded file, other link |
+| title, url | text | |
+| originalName, mimeType, sizeBytes, storagePath | various | Only for uploaded files. `storagePath` is never sent to the browser |
 
 ## What happens when something is deleted
 
 | If you delete... | Then... |
 |------------------|---------|
-| a user | all their tasks, events, subjects and study sessions are deleted too (`Cascade`) |
-| a task | its study sessions stay, but their `taskId` becomes empty (`SetNull`) |
+| a user | all their rows in every table are deleted too (`Cascade`) |
+| a task | its resources are deleted, including the files on disk; its study sessions stay, with `taskId` emptied (`SetNull`) |
+| an event made in the app | the row and its resources are deleted |
+| an event linked to Google | it is deleted in Google, and here only `deletedAt` is set ("soft delete"). The row stays so the next sync doesn't import it again |
 | a subject | tasks and events stay, but their `subjectId` becomes empty (`SetNull`) |
 
 ## Migrations
@@ -104,9 +118,15 @@ A migration is a SQL file that changes the database. Ours are in `prisma/migrati
 | Migration | What it did |
 |-----------|-------------|
 | `20261025004837_init` | Created all the tables |
-| `20261025011939_add_password_hash` | Added the `passwordHash` column to `users` |
+| `20261025011939_add_password_hash` | Added `passwordHash` to `users` |
+| `20261117040338_add_google_tasks` | Added the Google Tasks columns to `tasks` |
+| `20261117041637_autosync_one_minute` | Changed the default auto-sync to every 1 minute |
+| `20261119053159_resources_on_tasks_events` | Let resources belong to a task or an event |
+| `20261120002133_weekly_goal` | Added `weeklyGoalMin` to `users` |
+| `20261120020712_add_is_exam` | Added `isExam` to `tasks` and `events` |
+| `20261123023250_merge_task_events` | Added the columns used to merge Calendar tasks |
 
-**Apply them** (first setup, or after pulling new changes):
+**Apply them** (first setup, and every time you pull changes that add a migration):
 
 ```bash
 npx prisma migrate deploy
@@ -118,7 +138,7 @@ npx prisma migrate deploy
 npx prisma migrate dev --name describe_the_change
 ```
 
-This creates a new migration file and applies it.
+This creates a new migration file and applies it. Commit the new folder so teammates get it.
 
 **Look at the data:** run `npx prisma studio` to open a simple website where you can
 browse and edit the tables.

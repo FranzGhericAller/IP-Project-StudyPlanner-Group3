@@ -155,6 +155,9 @@ AUTH_GOOGLE_ID=
 AUTH_GOOGLE_SECRET=
 ```
 
+The two Google values can stay empty. They are only needed for Google sign-in and sync
+(see "Optional: Google sign-in and sync" below).
+
 ---
 
 ## Step 6. Create the tables
@@ -193,8 +196,38 @@ To stop the app, press **Ctrl + C** in the terminal.
 
 1. Start MySQL (XAMPP Control Panel, `brew services start mysql`, or `sudo systemctl start mysql`).
 2. Open a terminal in the project folder.
-3. Run `npm run dev`.
-4. Open http://localhost:3000.
+3. If you pulled new code: run `npm install` and `npx prisma migrate deploy`
+   (new packages and new tables from teammates).
+4. Run `npm run dev`.
+5. Open http://localhost:3000.
+
+---
+
+## Optional: Google sign-in and sync
+
+Without this, the app works fully with email + password; only the Google buttons won't work.
+One teammate does steps 1 to 5 once and shares the two keys privately (never on GitHub).
+
+1. Open https://console.cloud.google.com, sign in, and create a project (for example "Study Planner").
+2. **APIs & Services → Library**: enable **Google Calendar API** and **Google Tasks API**.
+3. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform"):
+   - User type: **External**. Fill in the app name and your email.
+   - Scopes: add `.../auth/calendar.events` and `.../auth/tasks`.
+   - **Test users**: add the Google account of every teammate who will sign in.
+     While the app is in "Testing" mode, only these accounts can connect.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - Authorized redirect URI: `http://localhost:3000/api/auth/callback/google`
+5. Copy the **Client ID** and **Client secret**.
+6. Put them in your `.env`:
+   ```
+   AUTH_GOOGLE_ID="the client id"
+   AUTH_GOOGLE_SECRET="the client secret"
+   ```
+7. Restart `npm run dev`. Use **Continue with Google** on the login page, or log in with email
+   and click **Connect Google** at the bottom of the dashboard.
+
+If you use another port (for example 3001), add that redirect URI in step 4 too.
 
 ---
 
@@ -215,6 +248,11 @@ To stop the app, press **Ctrl + C** in the terminal.
 | Problem | Fix |
 |---------|-----|
 | `/api/health` shows `"database": "not reachable"` | MySQL is not running, or `DATABASE_URL` in `.env` is wrong. |
+| `DATABASE_URL is missing` | You have no `.env` file yet. Do Step 5. |
+| `The column ... does not exist` after pulling | A teammate added a migration. Run `npx prisma migrate deploy`. |
+| Google button shows "Sign-in is not set up correctly" | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` are empty or wrong. See "Optional: Google sign-in and sync". |
+| Google says "Access blocked" or "app has not completed verification" | Add that Google account as a **Test user** on the OAuth consent screen. |
+| Google says `redirect_uri_mismatch` | Add `http://localhost:3000/api/auth/callback/google` to the OAuth client's redirect URIs. |
 | `Unknown database 'studyplanner'` | Do Step 4 (create the database). |
 | `Table '...' doesn't exist` | Do Step 6 (`npx prisma migrate deploy`). |
 | Login does nothing or shows a "MissingSecret" error | `AUTH_SECRET` is empty in `.env`. Fill it in and restart `npm run dev`. |
