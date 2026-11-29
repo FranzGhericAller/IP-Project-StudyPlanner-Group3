@@ -38,40 +38,26 @@ googleapis (Google's official Node.js client)
 (XAMPP is the easiest on Windows). Full guide with fixes for common problems:
 **[docs/2-how-to-run.md](docs/2-how-to-run.md)**
 
-1. **Get the code and install packages**
+1. **Start MySQL** (XAMPP Control Panel: click **Start** next to MySQL).
+
+2. **Get the code, install, set up, start**
    ```bash
    git clone https://github.com/FranzGhericAller/IP-Project-StudyPlanner-Group3.git
    cd IP-Project-StudyPlanner-Group3
    npm install
-   ```
-
-2. **Start MySQL and create an empty database named `studyplanner`**
-   (XAMPP: start MySQL, open phpMyAdmin, click New, name it `studyplanner`).
-
-3. **Create your `.env` file** from the example
-
-   | System | Command |
-   |--------|---------|
-   | Windows (PowerShell) | `Copy-Item .env.example .env` |
-   | macOS / Linux | `cp .env.example .env` |
-
-   Then open `.env` and set:
-   - `DATABASE_URL`, for XAMPP: `mysql://root:@localhost:3306/studyplanner`
-   - `AUTH_SECRET`, paste the output of:
-     ```bash
-     node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-     ```
-
-4. **Create the tables** (also run this every time you pull changes that add a migration)
-   ```bash
-   npx prisma migrate deploy
-   ```
-
-5. **Start the app**
-   ```bash
+   npm run setup
    npm run dev
    ```
-   Open http://localhost:3000 and register an account.
+   `npm run setup` creates your `.env` (XAMPP database address + a new login secret), checks that
+   MySQL is running, and creates the `studyplanner` database and tables.
+
+3. Open http://localhost:3000 and register an account.
+
+**Every time after that:** start MySQL, then `npm run dev`. It updates the database by itself when
+teammates add new tables or columns. After a `git pull`, run `npm install` first.
+
+Not using XAMPP's default user `root` with no password? Edit `DATABASE_URL` in `.env` and run
+`npm run setup` again.
 
 ## Project structure
 
@@ -84,6 +70,7 @@ components/    UI pieces: dashboard/, today/, progress/, resources/, study/, for
 lib/           shared code: validation, login, database client, date maths
   google/      everything that talks to Google (the third-party API)
 prisma/        database design (schema.prisma) and migrations
+scripts/       setup.mjs, behind `npm run setup` and the check before `npm run dev`
 docs/          project documentation
 ```
 
@@ -104,7 +91,8 @@ Every file starts with a comment that explains what it does and where it is used
 
 | Command | What it does |
 |---------|--------------|
-| `npm run dev` | Start the app for development |
+| `npm run setup` | First-time setup: `.env`, MySQL check, database and tables |
+| `npm run dev` | Start the app for development (updates the database first) |
 | `npm run build` / `npm start` | Build and run the production version |
 | `npm run lint` | Check the code for mistakes |
 | `npm run db:deploy` | Apply database migrations |

@@ -126,11 +126,9 @@ A migration is a SQL file that changes the database. Ours are in `prisma/migrati
 | `20261120020712_add_is_exam` | Added `isExam` to `tasks` and `events` |
 | `20261123023250_merge_task_events` | Added the columns used to merge Calendar tasks |
 
-**Apply them** (first setup, and every time you pull changes that add a migration):
-
-```bash
-npx prisma migrate deploy
-```
+**Apply them:** you don't have to do it by hand. `npm run setup` applies them the first time,
+and `npm run dev` applies any new ones before it starts (both run `prisma migrate deploy` inside
+`scripts/setup.mjs`). `migrate deploy` even creates the `studyplanner` database if it's missing.
 
 **Change the design:** edit `prisma/schema.prisma`, then run
 

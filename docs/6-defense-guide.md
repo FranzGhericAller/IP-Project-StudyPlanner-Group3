@@ -5,7 +5,7 @@ A short demo plan and simple answers to questions the panel may ask.
 ## Before the defense
 
 1. Start MySQL (XAMPP Control Panel, click **Start** next to MySQL).
-2. In the project folder run `npx prisma migrate deploy` (in case anyone added a migration), then `npm run dev`.
+2. In the project folder run `npm install`, then `npm run dev` (it updates the database by itself).
 3. Open http://localhost:3000/api/health and confirm `"ok": true`.
 4. Have one account ready, or be ready to register a new one live.
 5. For the Google part: make sure `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are in `.env`,
@@ -103,7 +103,8 @@ The API catches the error, logs it in the terminal, and answers
 `500 Something went wrong. Try again.` The health check shows `"database": "not reachable"`.
 
 **What is a migration?**
-A SQL file that creates or changes tables. Running `npx prisma migrate deploy` applies them,
+A SQL file that creates or changes tables. `prisma migrate deploy` applies them (our `npm run setup`
+and `npm run dev` run it automatically),
 so every teammate gets the exact same tables.
 
 **Why does the dashboard not call the API to load data?**

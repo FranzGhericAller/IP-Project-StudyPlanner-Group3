@@ -13,7 +13,8 @@
 //
 // After changing this file, create a migration (a .sql file) with:
 //   npx prisma migrate dev --name what_changed
-// Teammates then apply it with: npx prisma migrate deploy
+// Commit the new migration folder. Teammates get it automatically the next
+// time they run `npm run dev` (see scripts/setup.mjs).
 // ============================================================================
 
 generator client {

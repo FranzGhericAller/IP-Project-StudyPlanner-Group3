@@ -173,6 +173,10 @@ prisma/
   schema.prisma     database design (tables + relations)
   migrations/       SQL that creates and changes the tables
 
+scripts/
+  setup.mjs         `npm run setup` (creates .env, checks MySQL, creates the tables) and the
+                    database check that runs before every `npm run dev`
+
 prisma.config.ts    tells Prisma where the schema is and which database to use
 .env.example        template for your own .env
 ```
