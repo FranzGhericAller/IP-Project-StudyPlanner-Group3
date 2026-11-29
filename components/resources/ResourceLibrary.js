@@ -1,10 +1,16 @@
 "use client";
-
+// ============================================================================
+// components/resources/ResourceLibrary.js  (used by /resources)
+// Shows every attachment grouped by subject, with tabs (All / Drive / Files),
+// a search box, and a ✕ to remove one. Filtering happens in the browser,
+// because all the resources were already loaded by the page.
+// ============================================================================
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Alert from "@/components/common/Alert";
 import ResourceBadge, { resourceHref } from "@/components/common/ResourceBadge";
 import { callApi } from "@/lib/callApi";
+import { formatSize } from "@/lib/format";
 import { inputClass } from "@/lib/ui";
 
 const TABS = [
@@ -13,18 +19,14 @@ const TABS = [
   { key: "LOCAL", label: "Files" },
 ];
 
-function formatSize(bytes) {
-  if (!bytes) return "";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export default function ResourceLibrary({ resources: initial }) {
+  // Copied into state so a removed item disappears without reloading the page.
   const [resources, setResources] = useState(initial);
   const [tab, setTab] = useState("ALL");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
 
+  // Numbers shown on the tabs.
   const counts = useMemo(
     () => ({
       ALL: resources.length,
@@ -34,14 +36,13 @@ export default function ResourceLibrary({ resources: initial }) {
     [resources]
   );
 
+  // Filter by tab + search, then group by subject: [["Web Dev", [...]], ["No subject", [...]]]
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const shown = resources.filter(
       (r) =>
         (tab === "ALL" || r.provider === tab) &&
-        (!q ||
-          r.title.toLowerCase().includes(q) ||
-          r.attachedTo?.title.toLowerCase().includes(q))
+        (!q || r.title.toLowerCase().includes(q) || r.attachedTo?.title.toLowerCase().includes(q))
     );
 
     const map = new Map();
@@ -50,6 +51,7 @@ export default function ResourceLibrary({ resources: initial }) {
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(r);
     }
+    // A to Z, with "No subject" always last.
     return [...map.entries()].sort(([a], [b]) =>
       a === "No subject" ? 1 : b === "No subject" ? -1 : a.localeCompare(b)
     );
@@ -72,8 +74,8 @@ export default function ResourceLibrary({ resources: initial }) {
         <div className="rounded-[15px] border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-8 text-center">
           <h2 className="font-semibold">No resources yet</h2>
           <p className="mt-2 text-sm text-inksoft">
-            Open a task or event on the dashboard, then use <b>+ Google Drive link</b> or{" "}
-            <b>+ Upload file</b>. Everything you attach shows up here, grouped by subject.
+            Open a task or event on the dashboard, then use <b>+ Google Drive link</b> or <b>+ Upload file</b>.
+            Everything you attach shows up here, grouped by subject.
           </p>
           <Link
             href="/"
@@ -115,9 +117,7 @@ export default function ResourceLibrary({ resources: initial }) {
 
       <Alert>{error}</Alert>
 
-      {groups.length === 0 && (
-        <p className="text-sm text-inksoft">No resources match your filter.</p>
-      )}
+      {groups.length === 0 && <p className="text-sm text-inksoft">No resources match your filter.</p>}
 
       {groups.map(([subject, items]) => (
         <section
@@ -130,10 +130,7 @@ export default function ResourceLibrary({ resources: initial }) {
           </h2>
           <ul className="space-y-2">
             {items.map((r) => (
-              <li
-                key={r.id}
-                className="flex items-center gap-3 rounded-md bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm"
-              >
+              <li key={r.id} className="flex items-center gap-3 rounded-md bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm">
                 <ResourceBadge provider={r.provider} />
                 <div className="min-w-0 flex-1">
                   <a

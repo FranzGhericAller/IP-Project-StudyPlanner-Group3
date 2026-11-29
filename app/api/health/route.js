@@ -1,12 +1,13 @@
+// GET /api/health
+// Quick check that the API can reach the database. Open
+// http://localhost:3000/api/health: { "ok": true } means everything is connected.
 import { prisma } from "@/lib/db";
 
-export const dynamic = "force-dynamic"; // don't cache, always check live
+export const dynamic = "force-dynamic"; // never cache: always check live
 
-// GET /api/health: quick check if the API can reach the db
-// open localhost:3000/api/health, { ok: true } = connected
 export async function GET() {
   try {
-    const users = await prisma.user.count();
+    const users = await prisma.user.count(); // any small query proves the connection works
     return Response.json({ ok: true, database: "connected", users });
   } catch (e) {
     console.error("Health check failed:", e);

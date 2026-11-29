@@ -1,19 +1,33 @@
 "use client";
-
-import { useEffect, useState } from "react";
+// ============================================================================
+// components/dashboard/Dashboard.js  (used by app/(app)/page.js)
+// The main screen after logging in. The page (a server component) loaded all
+// the data; this client component draws it and handles the clicks.
+//
+// Layout:
+//   header   -> title, previous/next week or month, Weekly/Monthly switch, avatar
+//   sidebar  -> Task Manager, Study timer, Resource Center, Progress
+//   main     -> filter pills + the Calendar
+//   bottom   -> SyncBar (Google connection), and the DetailPanel when you open an item
+// On phones the sidebar and the calendar become two tabs.
+// ============================================================================
+import { useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import TaskList from "@/components/dashboard/TaskList";
 import SyncBar from "@/components/dashboard/SyncBar";
-import DetailPanel from "@/components/dashboard/DetailPanel";
+import DetailPanel from "@/components/common/DetailPanel";
 import TimerCard from "@/components/study/TimerCard";
 import UserAvatar from "@/components/common/UserAvatar";
-import { addDays, sameDay } from "@/lib/calendar";
 import GoogleBadge from "@/components/common/GoogleBadge";
 import ResourceBadge, { resourceHref } from "@/components/common/ResourceBadge";
+import { addDays } from "@/lib/calendar";
 import { eventStyle, priorityLabels, priorityStyles } from "@/lib/ui";
 import { formatMinutes } from "@/lib/format";
 
+// The calendar is loaded only in the browser (ssr: false). It shows dates in
+// the BROWSER's timezone, which the server can't know, so drawing it on the
+// server would give different results and a hydration warning.
 const Calendar = dynamic(() => import("@/components/dashboard/Calendar"), {
   ssr: false,
   loading: () => (
@@ -23,6 +37,7 @@ const Calendar = dynamic(() => import("@/components/dashboard/Calendar"), {
   ),
 });
 
+// A legend item that also works as an on/off filter (crossed out = hidden).
 function FilterPill({ on, onClick, children }) {
   return (
     <button
@@ -40,6 +55,7 @@ function FilterPill({ on, onClick, children }) {
   );
 }
 
+// The High / Med / Low color legend.
 function PriorityLegend() {
   return Object.keys(priorityStyles).map((p) => {
     const style = priorityStyles[p];
@@ -61,30 +77,20 @@ export default function Dashboard({
   calendarItems,
   recentResources = [],
   resourceCount = 0,
-  weekly = { goalMin: 600, weekMinutes: 0, percent: 0, currentStreak: 0, studiedToday: false },
+  weekly = { goalMin: 600, weekMinutes: 0, todayMinutes: 0, percent: 0, currentStreak: 0, studiedToday: false },
 }) {
-  const [view, setView] = useState("weekly");
-  const [cursor, setCursor] = useState(() => new Date());
-  const [show, setShow] = useState({ tasks: true, events: true, study: true });
-  const [selected, setSelected] = useState(null);
+  const [view, setView] = useState("weekly"); // "weekly" | "monthly"
+  const [cursor, setCursor] = useState(() => new Date()); // the date the calendar is showing
+  const [show, setShow] = useState({ tasks: true, events: true, study: true }); // filter pills
+  const [selected, setSelected] = useState(null); // { kind, id } of the item open in the side panel
   const [mobileTab, setMobileTab] = useState("calendar"); // phones only: "calendar" | "tasks"
-  const [todayMin, setTodayMin] = useState(0);
-
-  // minutes studied today. done in the browser so "today" matches the user's timezone
-  useEffect(() => {
-    const now = new Date();
-    setTodayMin(
-      calendarItems
-        .filter((i) => i.kind === "study" && sameDay(new Date(i.at), now))
-        .reduce((sum, i) => sum + (i.minutes || 0), 0)
-    );
-  }, [calendarItems]);
 
   const percent = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
   const visibleItems = calendarItems.filter((i) =>
     i.kind === "task" ? show.tasks : i.kind === "event" ? show.events : show.study
   );
 
+  // ‹ and ›: move one week (weekly view) or one month (monthly view).
   function shift(direction) {
     setCursor((c) =>
       view === "weekly"
@@ -95,7 +101,9 @@ export default function Dashboard({
 
   const viewButton = (name, label) => (
     <button
+      type="button"
       onClick={() => setView(name)}
+      aria-pressed={view === name}
       className={`px-3 py-1.5 ${
         view === name
           ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
@@ -195,7 +203,7 @@ export default function Dashboard({
             onOpen={(task) => setSelected({ kind: "task", id: task.id })}
           />
 
-          <TimerCard tasks={tasks} todayMinutes={todayMin} />
+          <TimerCard tasks={tasks} todayMinutes={weekly.todayMinutes} />
 
           <div>
             <div className="mb-3 flex items-center justify-between">

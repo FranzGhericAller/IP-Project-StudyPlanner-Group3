@@ -1,3 +1,9 @@
+// components/auth/AuthLayout.js
+// The shared look of /login and /register: a dark welcome panel on the left
+// (hidden on phones) and the form card on the right.
+//   title, subtitle -> top of the card
+//   children        -> the form
+//   footer          -> the line under the card ("Don't have an account? Register")
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <div className="min-h-screen grid md:grid-cols-2">
@@ -27,9 +33,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
 
       <main className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-sm">
-          <div className="md:hidden mb-6 text-center text-lg font-semibold">
-            Study Planner
-          </div>
+          <div className="md:hidden mb-6 text-center text-lg font-semibold">Study Planner</div>
 
           <div className="bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 p-8">
             <h1 className="text-xl font-semibold">{title}</h1>

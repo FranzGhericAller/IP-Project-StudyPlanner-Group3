@@ -1,19 +1,23 @@
 "use client";
-
+// components/study/StudyTimerBar.js
+// The floating timer at the bottom of the screen. It appears on EVERY
+// logged-in page while a timer runs, and briefly shows a message after you
+// stop ("Saved 25 min of study time."). All the logic is in StudyTimerProvider.
 import { useStudyTimer } from "@/components/study/StudyTimerProvider";
 
-// floating timer. shows on every page while a timer runs, and a short message after you stop
 export default function StudyTimerBar() {
   const t = useStudyTimer();
-  if (!t.active && !t.notice) return null;
+  if (!t.active && !t.notice) return null; // nothing to show
 
   return (
+    // pointer-events-none on the wrapper so the empty space around the bar doesn't block clicks
     <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 md:bottom-20">
       {t.active ? (
         <div
           role="timer"
           className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-4 py-3 shadow-lg"
         >
+          {/* pulsing green dot = running */}
           <span className="relative flex h-2.5 w-2.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />

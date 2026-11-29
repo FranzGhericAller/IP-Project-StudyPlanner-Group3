@@ -1,6 +1,9 @@
+// PUT /api/tasks/:id/notes   body: { notes }
+// Saves the notes typed in the side panel (it saves when you click away from
+// the box). Also sent to Google Tasks if the task is linked.
 import { prisma } from "@/lib/db";
 import { notesSchema } from "@/lib/validators";
-import { pushTaskUpdate } from "@/lib/pushTasks";
+import { pushTaskUpdate } from "@/lib/google/pushTasks";
 import {
   getUserId,
   readJson,
@@ -11,7 +14,6 @@ import {
   serverError,
 } from "@/lib/apiHelpers";
 
-// PUT /api/tasks/:id/notes: save notes (also sent to Google Tasks if linked)
 export async function PUT(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -26,7 +28,7 @@ export async function PUT(request, { params }) {
   try {
     const result = await prisma.task.updateMany({
       where: { id, userId },
-      data: { notes: parsed.data.notes || null },
+      data: { notes: parsed.data.notes || null }, // "" is saved as NULL
     });
     if (result.count === 0) return notFound();
     await pushTaskUpdate(userId, id);

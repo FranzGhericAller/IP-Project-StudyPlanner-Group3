@@ -1,10 +1,16 @@
 "use client";
-
+// components/study/TimerCard.js
+// The "Study timer" box in the dashboard sidebar: pick a task and a timer
+// type, press Start. While running it shows the time and a Stop button.
+//   tasks        = open tasks for the dropdown
+//   todayMinutes = minutes already studied today (worked out on the server)
 import { useState } from "react";
 import Alert from "@/components/common/Alert";
 import { useStudyTimer } from "@/components/study/StudyTimerProvider";
+import { formatMinutes } from "@/lib/format";
 import { inputClass } from "@/lib/ui";
 
+// [value, label]. 0 = stopwatch, otherwise a countdown of that many minutes.
 const FOCUS = [
   ["0", "Stopwatch (no limit)"],
   ["25", "Focus 25 min"],
@@ -12,14 +18,6 @@ const FOCUS = [
   ["60", "Focus 60 min"],
 ];
 
-// 75 -> "1h 15m"
-function fmtMinutes(m) {
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  return h ? `${h}h ${r}m` : `${r}m`;
-}
-
-// "Study timer" box in the sidebar. tasks = open tasks for the dropdown
 export default function TimerCard({ tasks, todayMinutes }) {
   const timer = useStudyTimer();
   const [taskId, setTaskId] = useState("");
@@ -36,7 +34,7 @@ export default function TimerCard({ tasks, todayMinutes }) {
     <div>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">Study timer</h2>
-        {todayMinutes > 0 && <span className="text-xs text-inksoft">Today: {fmtMinutes(todayMinutes)}</span>}
+        {todayMinutes > 0 && <span className="text-xs text-inksoft">Today: {formatMinutes(todayMinutes)}</span>}
       </div>
 
       {!timer.ready ? (
@@ -59,12 +57,7 @@ export default function TimerCard({ tasks, todayMinutes }) {
         </div>
       ) : (
         <div className="space-y-2">
-          <select
-            value={taskId}
-            onChange={(e) => setTaskId(e.target.value)}
-            aria-label="Task to study"
-            className={inputClass}
-          >
+          <select value={taskId} onChange={(e) => setTaskId(e.target.value)} aria-label="Task to study" className={inputClass}>
             <option value="">No task (general study)</option>
             {tasks.map((t) => (
               <option key={t.id} value={t.id}>
@@ -72,12 +65,7 @@ export default function TimerCard({ tasks, todayMinutes }) {
               </option>
             ))}
           </select>
-          <select
-            value={focus}
-            onChange={(e) => setFocus(e.target.value)}
-            aria-label="Timer type"
-            className={inputClass}
-          >
+          <select value={focus} onChange={(e) => setFocus(e.target.value)} aria-label="Timer type" className={inputClass}>
             {FOCUS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}

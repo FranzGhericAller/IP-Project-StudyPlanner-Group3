@@ -1,19 +1,21 @@
-import { auth } from "@/lib/auth";
-import { mergeTaskEvents } from "@/lib/mergeTaskEvents";
+// POST /api/calendar/merge
+// One-time cleanup: merges duplicates (Google Task + Calendar event) that were
+// imported in the last 30 days, before automatic merging existed.
+// Nothing in the app calls this; run it once from the browser console with
+//   fetch("/api/calendar/merge", { method: "POST" }).then(r => r.json())
+import { DAY_MS } from "@/lib/constants";
+import { mergeTaskEvents } from "@/lib/google/mergeTaskEvents";
+import { getUserId, unauthorized, serverError } from "@/lib/apiHelpers";
 
-const DAY = 24 * 60 * 60 * 1000;
-
-// POST /api/calendar/merge: one-time cleanup of duplicates that were imported before merging existed
 export async function POST() {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return Response.json({ message: "Unauthorized" }, { status: 401 });
+  const userId = await getUserId();
+  if (!userId) return unauthorized();
 
   try {
-    const merged = await mergeTaskEvents(userId, { sinceMs: 30 * DAY });
+    const merged = await mergeTaskEvents(userId, { sinceMs: 30 * DAY_MS });
     return Response.json({ ok: true, merged });
   } catch (e) {
     console.error("Cleanup merge failed:", e);
-    return Response.json({ message: "Could not merge." }, { status: 500 });
+    return serverError("Could not merge.");
   }
 }

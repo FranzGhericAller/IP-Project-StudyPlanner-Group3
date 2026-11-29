@@ -1,3 +1,7 @@
+// /api/settings
+//   GET   -> my settings
+//   PATCH -> save one or more settings (the Settings page saves one switch at a time)
+// Settings are columns on the `users` table.
 import { prisma } from "@/lib/db";
 import { settingsSchema } from "@/lib/validators";
 import {
@@ -9,6 +13,7 @@ import {
   serverError,
 } from "@/lib/apiHelpers";
 
+// The only columns these routes read or write. Never the password hash.
 const select = {
   emailNotifications: true,
   darkMode: true,
@@ -17,7 +22,6 @@ const select = {
   weeklyGoalMin: true,
 };
 
-// GET /api/settings
 export async function GET() {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -31,7 +35,6 @@ export async function GET() {
   }
 }
 
-// PATCH /api/settings: save one or more settings
 export async function PATCH(request) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -39,15 +42,13 @@ export async function PATCH(request) {
   const body = await readJson(request);
   if (!body) return badRequest();
 
+  // Zod drops any field that isn't in settingsSchema, so nobody can change
+  // their email or password through this route.
   const parsed = settingsSchema.safeParse(body);
   if (!parsed.success) return validationError(parsed.error);
 
   try {
-    const settings = await prisma.user.update({
-      where: { id: userId },
-      data: parsed.data,
-      select,
-    });
+    const settings = await prisma.user.update({ where: { id: userId }, data: parsed.data, select });
     return Response.json({ ok: true, settings });
   } catch (e) {
     console.error("Save settings failed:", e);

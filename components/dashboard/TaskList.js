@@ -1,36 +1,45 @@
 "use client";
-
+// ============================================================================
+// components/dashboard/TaskList.js
+// The "Task Manager" in the dashboard sidebar:
+//   - quick-add box (type a title, press Enter)
+//   - open tasks: click the circle to complete, the name to open details,
+//     ✎ to edit, ✕ to delete
+//   - "Completed" list (click the circle to reopen)
+//   - an "Undo" bar for a few seconds after you complete a task
+// After every change we call router.refresh(), which re-runs the dashboard's
+// server component, so the list, calendar and progress all update together.
+// ============================================================================
 import { useEffect, useRef, useState } from "react";
-import GoogleBadge from "@/components/common/GoogleBadge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import GoogleBadge from "@/components/common/GoogleBadge";
 import Alert from "@/components/common/Alert";
 import { callApi } from "@/lib/callApi";
 import { inputClass, priorityLabels, priorityStyles } from "@/lib/ui";
 
+// "Nov 20", and whether that day is already over.
 function dueInfo(iso) {
   if (!iso) return null;
   const d = new Date(iso);
   return {
     text: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    overdue: d.getTime() < new Date().setHours(0, 0, 0, 0),
+    overdue: d.getTime() < new Date().setHours(0, 0, 0, 0), // before today's midnight
   };
 }
 
+// One task line.
 function Row({ task, done, busy, onToggle, onDelete, onOpen }) {
   const due = dueInfo(task.dueAt);
   return (
     <li className={`flex items-center gap-2 text-sm ${busy ? "opacity-50" : ""}`}>
+      {/* the circle: its border color is the priority */}
       <button
         type="button"
         onClick={() => onToggle(task)}
         disabled={busy}
         aria-label={done ? "Mark as not done" : "Mark as done"}
-        title={
-          done
-            ? "Completed. Click to reopen."
-            : `${priorityLabels[task.priority]} priority. Click to mark as done.`
-        }
+        title={done ? "Completed. Click to reopen." : `${priorityLabels[task.priority]} priority. Click to mark as done.`}
         className={`h-4 w-4 shrink-0 rounded-full border-2 ${priorityStyles[task.priority].border} ${
           done ? "bg-neutral-300 dark:bg-neutral-600" : ""
         }`}
@@ -49,10 +58,8 @@ function Row({ task, done, busy, onToggle, onDelete, onOpen }) {
           <span className="flex gap-1 text-xs text-inksoft">
             {task.subject && <span className="truncate">{task.subject}</span>}
             {due && !done && (
-              <span
-                suppressHydrationWarning
-                className={due.overdue ? "text-rose-600 dark:text-rose-400" : ""}
-              >
+              // suppressHydrationWarning: the server and browser may be in different timezones
+              <span suppressHydrationWarning className={due.overdue ? "text-rose-600 dark:text-rose-400" : ""}>
                 {task.subject ? "· " : ""}Due {due.text}
               </span>
             )}
@@ -85,13 +92,15 @@ export default function TaskList({ tasks, completedTasks = [], onOpen }) {
   const router = useRouter();
   const [newTitle, setNewTitle] = useState("");
   const [adding, setAdding] = useState(false);
-  const [busyId, setBusyId] = useState(null);
+  const [busyId, setBusyId] = useState(null); // the task with a request in progress
   const [error, setError] = useState("");
-  const [undo, setUndo] = useState(null);
-  const undoTimer = useRef(null);
+  const [undo, setUndo] = useState(null); // { id, name } of the task just completed
+  const undoTimer = useRef(null); // a ref keeps the timer id without causing re-renders
 
+  // When the component goes away, cancel the pending "hide Undo" timer.
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
+  // Quick add: just a title, priority Med, no due date.
   async function addTask(e) {
     e.preventDefault();
     const title = newTitle.trim();
@@ -116,6 +125,7 @@ export default function TaskList({ tasks, completedTasks = [], onOpen }) {
     undoTimer.current = setTimeout(() => setUndo(null), 6000);
   }
 
+  // PATCH the status. Returns true if it worked.
   async function setStatus(task, status) {
     setBusyId(task.id);
     setError("");
@@ -186,11 +196,7 @@ export default function TaskList({ tasks, completedTasks = [], onOpen }) {
           className="mb-3 flex items-center justify-between gap-2 rounded-md bg-neutral-900 dark:bg-neutral-800 px-3 py-2 text-xs text-white"
         >
           <span className="min-w-0 truncate">Completed &quot;{undo.name}&quot;</span>
-          <button
-            type="button"
-            onClick={undoComplete}
-            className="shrink-0 font-semibold text-blue-300 hover:text-blue-200"
-          >
+          <button type="button" onClick={undoComplete} className="shrink-0 font-semibold text-blue-300 hover:text-blue-200">
             Undo
           </button>
         </div>
@@ -222,6 +228,7 @@ export default function TaskList({ tasks, completedTasks = [], onOpen }) {
       </Link>
 
       {completedTasks.length > 0 && (
+        // <details> is a built-in open/close section; no JavaScript needed
         <details className="mt-4">
           <summary className="cursor-pointer text-sm text-inksoft hover:text-ink">
             Completed ({completedTasks.length})

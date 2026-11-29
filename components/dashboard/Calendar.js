@@ -1,5 +1,17 @@
 "use client";
-
+// ============================================================================
+// components/dashboard/Calendar.js  (used by Dashboard.js, browser only)
+// Draws tasks, events and study sessions on a calendar. Three layouts:
+//   WeekGrid  -> desktop weekly view: rows = hours (6 AM-10 PM), columns = days
+//   WeekList  -> phone/tablet weekly view: one section per day
+//   MonthGrid -> monthly view: one box per day, max 3 items + "+N more"
+//
+// Props:
+//   items    = [{ id, refId, kind: "task"|"event"|"study", title, at (ISO), ... }]
+//   view     = "weekly" | "monthly"
+//   cursor   = the date being shown (any day inside the week/month)
+//   onSelect = called with the item when a task/event chip is clicked
+// ============================================================================
 import { useEffect, useMemo, useState } from "react";
 import GoogleBadge from "@/components/common/GoogleBadge";
 import { eventStyle, priorityStyles, studyStyle } from "@/lib/ui";
@@ -90,8 +102,6 @@ function Chip({ item, showTime, comfortable, onSelect }) {
   );
 }
 
-// items = due tasks + events, each w/ an ISO date in `at`
-// cursor = the date we're looking at, onSelect = called when a chip is clicked
 export default function Calendar({ items, view, cursor, onSelect }) {
   const today = useMemo(() => new Date(), []);
 
@@ -102,6 +112,8 @@ export default function Calendar({ items, view, cursor, onSelect }) {
     return () => clearInterval(timer);
   }, []);
 
+  // ISO strings -> real Dates, then group them by day. useMemo skips this work
+  // when nothing changed (it would otherwise run on every render).
   const parsed = useMemo(
     () => items.map((i) => ({ ...i, date: new Date(i.at), finished: isFinished(i, now) })),
     [items, now]

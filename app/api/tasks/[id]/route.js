@@ -1,8 +1,18 @@
+// /api/tasks/:id   (one task)
+//   GET    -> details for the side panel (with its attachments)
+//   PATCH  -> tick done / not done
+//   PUT    -> edit the task
+//   DELETE -> delete the task (and its uploaded files)
+//
+// SECURITY: every query has `userId` in its "where". So even if someone guesses
+// another user's task id, nothing is found. updateMany/deleteMany return a
+// count; count === 0 means "not found, or not yours" -> 404.
+// After each change we also update Google Tasks (only for tasks linked to it).
 import { prisma } from "@/lib/db";
 import { taskSchema, taskStatusSchema } from "@/lib/validators";
 import { getSubjectId } from "@/lib/subjects";
-import { pushTaskStatus, pushTaskUpdate, pushTaskDelete } from "@/lib/pushTasks";
-import { resourceSelect } from "@/lib/resources";
+import { deleteResources, resourceSelect } from "@/lib/resources";
+import { pushTaskStatus, pushTaskUpdate, pushTaskDelete } from "@/lib/google/pushTasks";
 import {
   getUserId,
   readJson,
@@ -13,15 +23,11 @@ import {
   serverError,
 } from "@/lib/apiHelpers";
 
-// NOTE: every query here has userId in the "where", so you can only touch your own tasks
-// even if you guess someone else's id. count === 0 means not found (or not yours).
-// After each change we also tell Google Tasks (only for tasks that are linked to it).
-
-// GET /api/tasks/:id: details for the side panel
+// GET /api/tasks/:id
 export async function GET(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
-  const { id } = await params;
+  const { id } = await params; // the :id part of the URL
 
   try {
     const task = await prisma.task.findFirst({
@@ -39,7 +45,7 @@ export async function GET(request, { params }) {
   }
 }
 
-// PATCH /api/tasks/:id: mark done / not done
+// PATCH /api/tasks/:id   body: { status: "DONE" | "TODO" }
 export async function PATCH(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -55,6 +61,7 @@ export async function PATCH(request, { params }) {
   try {
     const result = await prisma.task.updateMany({
       where: { id, userId },
+      // completedAt powers "tasks completed this week" on the Progress page
       data: { status, completedAt: status === "DONE" ? new Date() : null },
     });
     if (result.count === 0) return notFound();
@@ -66,7 +73,7 @@ export async function PATCH(request, { params }) {
   }
 }
 
-// PUT /api/tasks/:id: edit a task
+// PUT /api/tasks/:id   body: the same fields as "Add task"
 export async function PUT(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -89,7 +96,7 @@ export async function PUT(request, { params }) {
         notes: notes || null,
         priority,
         dueAt,
-        ...(isExam !== undefined && { isExam }), // leave it alone if the client didn't send it
+        ...(isExam !== undefined && { isExam }), // only change it if the form sent it
       },
     });
     if (result.count === 0) return notFound();
@@ -108,9 +115,12 @@ export async function DELETE(request, { params }) {
   const { id } = await params;
 
   try {
-    await pushTaskDelete(userId, id); // before deleting, we need the Google ids
-    const result = await prisma.task.deleteMany({ where: { id, userId } });
-    if (result.count === 0) return notFound();
+    const task = await prisma.task.findFirst({ where: { id, userId }, select: { id: true } });
+    if (!task) return notFound();
+
+    await pushTaskDelete(userId, id); // first, while we still have the Google ids
+    await deleteResources({ taskId: id, userId }); // uploaded files on disk + their rows
+    await prisma.task.deleteMany({ where: { id, userId } });
     return Response.json({ ok: true });
   } catch (e) {
     console.error("Delete task failed:", e);

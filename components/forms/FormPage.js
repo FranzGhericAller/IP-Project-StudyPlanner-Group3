@@ -1,20 +1,17 @@
+// components/forms/FormPage.js
+// The frame shared by every add/edit form (task, event, study time):
+// the top bar, a centered card, the fields (children), an error box, and the
+// Cancel / Save buttons.
 import Link from "next/link";
 import BackLink from "@/components/common/BackLink";
 import Alert from "@/components/common/Alert";
 
-export default function FormPage({
-  pageTitle,
-  heading,
-  onSubmit,
-  error,
-  loading,
-  submitLabel,
-  children,
-}) {
+export default function FormPage({ pageTitle, heading, onSubmit, error, loading, submitLabel, children }) {
   return (
     <div className="min-h-screen">
       <BackLink title={pageTitle} />
       <div className="flex justify-center pt-6 pb-10 px-4 sm:pt-12 sm:px-6">
+        {/* noValidate: we show our own messages instead of the browser's pop-ups */}
         <form
           onSubmit={onSubmit}
           noValidate

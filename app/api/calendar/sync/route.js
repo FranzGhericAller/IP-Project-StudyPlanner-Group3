@@ -1,44 +1,52 @@
-import { auth } from "@/lib/auth";
+// /api/calendar/sync
+//   GET  -> is Google connected, when did we last sync, auto-sync settings
+//   POST -> sync now: pull Google Calendar events AND Google Tasks into our database
+//
+// The sync bar at the bottom of the dashboard calls POST when you open the
+// page and then every few minutes (Settings -> "Sync every").
 import { prisma } from "@/lib/db";
-import { syncUserCalendar } from "@/lib/syncCalendar";
-import { syncUserTasks } from "@/lib/syncTasks";
-import { mergeTaskEvents } from "@/lib/mergeTaskEvents";
+import { syncUserCalendar } from "@/lib/google/syncCalendar";
+import { syncUserTasks } from "@/lib/google/syncTasks";
+import { mergeTaskEvents } from "@/lib/google/mergeTaskEvents";
+import { getUserId, unauthorized, badRequest, serverError } from "@/lib/apiHelpers";
+
+// Same default as users.autoSyncMinutes in prisma/schema.prisma
+const DEFAULT_SYNC_MINUTES = 1;
 
 export async function GET() {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return Response.json({ message: "Unauthorized" }, { status: 401 });
+  const userId = await getUserId();
+  if (!userId) return unauthorized();
 
-  const [user, state, account] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { autoSync: true, autoSyncMinutes: true },
-    }),
-    prisma.syncState.findFirst({ where: { userId, calendarId: "primary" } }),
-    prisma.account.findFirst({
-      where: { userId, provider: "google" },
-      select: { id: true, scope: true },
-    }),
-  ]);
+  try {
+    const [user, state, account] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { autoSync: true, autoSyncMinutes: true } }),
+      prisma.syncState.findFirst({ where: { userId, calendarId: "primary" } }),
+      prisma.account.findFirst({ where: { userId, provider: "google" }, select: { scope: true } }),
+    ]);
 
-  return Response.json({
-    connected: !!account,
-    tasksConnected: !!account?.scope?.includes("auth/tasks"),
-    lastSyncedAt: state?.lastSyncedAt ?? null,
-    autoSync: user?.autoSync ?? true,
-    autoSyncMinutes: user?.autoSyncMinutes ?? 15,
-  });
+    return Response.json({
+      connected: !!account,
+      // the Tasks permission was added later; older logins don't have it
+      tasksConnected: !!account?.scope?.includes("auth/tasks"),
+      lastSyncedAt: state?.lastSyncedAt ?? null,
+      autoSync: user?.autoSync ?? true,
+      autoSyncMinutes: user?.autoSyncMinutes ?? DEFAULT_SYNC_MINUTES,
+    });
+  } catch (e) {
+    console.error("Load sync status failed:", e);
+    return serverError();
+  }
 }
 
 export async function POST() {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return Response.json({ message: "Unauthorized" }, { status: 401 });
+  const userId = await getUserId();
+  if (!userId) return unauthorized();
 
   try {
     let tasksFailed = false;
 
-    // events and tasks sync at the same time; a Tasks problem won't break the calendar sync
+    // Events and tasks sync at the same time (Promise.all). If Tasks fails,
+    // we catch it here so the calendar sync still counts.
     const [ev, tk] = await Promise.all([
       syncUserCalendar(userId),
       syncUserTasks(userId).catch((err) => {
@@ -48,12 +56,10 @@ export async function POST() {
       }),
     ]);
 
-    if (!ev.connected) {
-      return Response.json({ message: "Sign in with Google to sync your calendar." }, { status: 400 });
-    }
+    if (!ev.connected) return badRequest("Sign in with Google to sync your calendar.");
 
-    // a task made in Google Calendar arrives twice (event + task). pair them up now that both are in.
-    // this has to run AFTER both syncs finish
+    // A task made in Google Calendar arrives twice (as an event AND a task).
+    // Pair them up now that both syncs are done (see lib/google/mergeTaskEvents.js).
     let merged = 0;
     try {
       merged = await mergeTaskEvents(userId);
@@ -63,12 +69,13 @@ export async function POST() {
 
     return Response.json({
       ok: true,
-      count: ev.changed + tk.changed + merged,
+      count: ev.changed + tk.changed + merged, // how many rows changed in total
       lastSyncedAt: ev.lastSyncedAt,
       needsReconnect: tk.needsReconnect,
       tasksFailed,
     });
   } catch {
-    return Response.json({ message: "Could not sync with Google." }, { status: 500 });
+    // The calendar sync already printed the details in the terminal.
+    return serverError("Could not sync with Google.");
   }
 }

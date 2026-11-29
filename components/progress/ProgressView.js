@@ -1,5 +1,12 @@
 "use client";
-
+// ============================================================================
+// components/progress/ProgressView.js  (used by app/(app)/progress/page.js)
+// Draws the Progress page from the `data` built by lib/progress.js:
+//   - Weekly goal ring (you can change the goal; saved with PATCH /api/settings)
+//   - Streak (current and best)
+//   - "This week" bar chart, one bar per day
+//   - Time per subject, for this week / this month / all time
+// ============================================================================
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Alert from "@/components/common/Alert";

@@ -1,7 +1,10 @@
+// /api/events
+//   GET  -> list all my events
+//   POST -> add an event (and copy it to Google Calendar if Google is connected)
 import { prisma } from "@/lib/db";
 import { eventSchema } from "@/lib/validators";
 import { getSubjectId } from "@/lib/subjects";
-import { pushEventCreate } from "@/lib/pushEvents";
+import { pushEventCreate } from "@/lib/google/pushEvents";
 import {
   getUserId,
   readJson,
@@ -18,7 +21,7 @@ export async function GET() {
 
   try {
     const events = await prisma.event.findMany({
-      where: { userId, deletedAt: null },
+      where: { userId, deletedAt: null }, // deletedAt set = deleted (hidden)
       orderBy: { startAt: "asc" },
     });
     return Response.json({ events });
@@ -28,7 +31,7 @@ export async function GET() {
   }
 }
 
-// POST /api/events: add an event (also created in Google Calendar if connected)
+// POST /api/events: add an event
 export async function POST(request) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -51,7 +54,7 @@ export async function POST(request) {
         startAt,
         endAt,
         isExam: isExam ?? false,
-        source: "LOCAL", // made in the app. it still gets a googleEventId after the push
+        source: "LOCAL", // made in the app (it still gets a googleEventId after the push)
       },
     });
     await pushEventCreate(userId, event.id); // never throws

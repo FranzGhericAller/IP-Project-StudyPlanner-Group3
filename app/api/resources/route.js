@@ -1,3 +1,8 @@
+// POST /api/resources   body: { targetType: "task" | "event", targetId, url, title? }
+// Attaches a Google Drive link to a task or an event.
+// We don't call the Drive API: we only check that the link points to
+// drive.google.com / docs.google.com and save it. Opening the link uses the
+// file's own Google sharing settings.
 import { prisma } from "@/lib/db";
 import { driveLinkSchema } from "@/lib/validators";
 import { parseDriveLink, resolveTarget, resourceSelect } from "@/lib/resources";
@@ -11,7 +16,6 @@ import {
   serverError,
 } from "@/lib/apiHelpers";
 
-// POST /api/resources: attach a Google Drive link to a task or event
 export async function POST(request) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -32,6 +36,7 @@ export async function POST(request) {
   }
 
   try {
+    // The task/event must exist and be mine.
     const target = await resolveTarget(userId, targetType, targetId);
     if (!target) return notFound();
 
@@ -40,7 +45,7 @@ export async function POST(request) {
         userId,
         ...target, // taskId / eventId / subjectId
         provider: "DRIVE",
-        title: title || drive.label,
+        title: title || drive.label, // no name typed -> "Google Doc", "Google Sheet"...
         url: drive.url,
         externalId: drive.externalId,
       },

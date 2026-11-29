@@ -1,4 +1,7 @@
 "use client";
+// components/auth/GoogleButton.js
+// The "Continue with Google" button (Google's colored "G" logo + a label).
+// The page decides what clicking does; normally signIn("google").
 
 function GoogleIcon() {
   return (

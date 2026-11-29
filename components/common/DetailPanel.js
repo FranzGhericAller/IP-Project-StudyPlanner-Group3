@@ -1,22 +1,33 @@
 "use client";
-
+// ============================================================================
+// components/common/DetailPanel.js
+// The panel that slides in from the right when you click a task or an event
+// (on the Dashboard and on the Today page).
+//
+//   target = { kind: "task" | "event", id }
+//
+// What it does:
+//   - loads the details: GET /api/tasks/:id or /api/events/:id
+//   - notes: saved when you click outside the box (PUT .../notes)
+//   - resources: add a Drive link (POST /api/resources), upload a file
+//     (POST /api/resources/upload), remove one (DELETE /api/resources/:id)
+//   - tasks only: Mark done / Reopen, and "Start studying" (study timer)
+// Close it with ✕, Escape, or by clicking the dark background.
+// ============================================================================
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import GoogleBadge from "@/components/common/GoogleBadge";
 import Alert from "@/components/common/Alert";
-import { callApi } from "@/lib/callApi";
-import { inputClass, priorityLabels, priorityStyles } from "@/lib/ui";
+import ResourceBadge, { resourceHref } from "@/components/common/ResourceBadge";
 import { useStudyTimer } from "@/components/study/StudyTimerProvider";
+import { callApi } from "@/lib/callApi";
+import { formatSize } from "@/lib/format";
+import { inputClass, priorityLabels, priorityStyles } from "@/lib/ui";
 
-const MAX_MB = 10;
+const MAX_MB = 10; // same limit as the server (lib/resources.js); checked here first to save an upload
 
-function formatSize(bytes) {
-  if (!bytes) return "";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
+// "Nov 20, 2026, 3:00 PM"
 const dt = (iso) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 export default function DetailPanel({ target, onClose }) {
@@ -48,6 +59,8 @@ export default function DetailPanel({ target, onClose }) {
   const [fileError, setFileError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Load the details when the panel opens. `cancelled` ignores a late answer
+  // if the panel was closed before it arrived.
   useEffect(() => {
     let cancelled = false;
     callApi(api, "GET").then(({ ok, data }) => {
@@ -72,6 +85,7 @@ export default function DetailPanel({ target, onClose }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Runs when the notes box loses focus. Skips the request if nothing changed.
   async function saveNotes() {
     if (!item) return;
     if (notes.trim() === (item[noteField] ?? "").trim()) return;
@@ -105,9 +119,10 @@ export default function DetailPanel({ target, onClose }) {
     setShowDrive(false);
   }
 
+  // Files are sent as FormData (not JSON), so this uses fetch directly instead of callApi.
   async function uploadFile(e) {
     const file = e.target.files?.[0];
-    e.target.value = "";
+    e.target.value = ""; // reset the picker so choosing the same file again still works
     if (!file) return;
 
     setFileError("");
@@ -314,17 +329,9 @@ export default function DetailPanel({ target, onClose }) {
                       key={r.id}
                       className="flex items-center gap-2 rounded-md border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm"
                     >
-                      <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          r.provider === "DRIVE"
-                            ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                            : "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
-                        }`}
-                      >
-                        {r.provider === "DRIVE" ? "Drive" : "File"}
-                      </span>
+                      <ResourceBadge provider={r.provider} />
                       <a
-                        href={r.provider === "LOCAL" ? `/api/resources/${r.id}/file` : r.url}
+                        href={resourceHref(r)}
                         target="_blank"
                         rel="noreferrer"
                         className="min-w-0 flex-1 truncate text-blue-700 dark:text-blue-400 hover:underline"

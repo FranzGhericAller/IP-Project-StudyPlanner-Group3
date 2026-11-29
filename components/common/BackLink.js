@@ -1,3 +1,6 @@
+// components/common/BackLink.js
+// The top bar of every inner page: "← Back to Dashboard" + the page title.
+// Anything passed as children is shown on the right side.
 import Link from "next/link";
 
 export default function BackLink({ title, children }) {

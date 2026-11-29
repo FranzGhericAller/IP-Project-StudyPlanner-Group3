@@ -1,27 +1,24 @@
+// POST /api/study-sessions/start   body: { taskId?, subject? }
+// Starts the live study timer. A running timer is a study_sessions row with
+// endedAt = NULL (see lib/studyTimer.js). Only one can run at a time.
 import { prisma } from "@/lib/db";
 import { startTimerSchema } from "@/lib/validators";
 import { getSubjectId } from "@/lib/subjects";
 import { activeInclude, toActive } from "@/lib/studyTimer";
-import {
-  getUserId,
-  readJson,
-  unauthorized,
-  validationError,
-  serverError,
-} from "@/lib/apiHelpers";
+import { getUserId, readJson, unauthorized, validationError, serverError } from "@/lib/apiHelpers";
 
-// POST /api/study-sessions/start: start a timer. a running timer = a session with no endedAt
 export async function POST(request) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
 
-  const body = (await readJson(request)) ?? {};
+  const body = (await readJson(request)) ?? {}; // an empty body is fine here
   const parsed = startTimerSchema.safeParse(body);
   if (!parsed.success) return validationError(parsed.error);
   const { taskId, subject } = parsed.data;
 
   try {
-    // only one timer at a time
+    // Only one timer at a time. If one is running (maybe in another tab),
+    // answer 409 Conflict and send it back so the browser can show it.
     const running = await prisma.studySession.findFirst({
       where: { userId, endedAt: null },
       orderBy: { startedAt: "desc" },
@@ -34,13 +31,11 @@ export async function POST(request) {
       );
     }
 
-    // if a task was picked, make sure it's this user's task
+    // If a task was picked, make sure it really is this user's task.
     let task = null;
     if (taskId) {
       task = await prisma.task.findFirst({ where: { id: taskId, userId } });
-      if (!task) {
-        return Response.json({ message: "Task not found." }, { status: 400 });
-      }
+      if (!task) return Response.json({ message: "Task not found." }, { status: 400 });
     }
 
     const subjectId = subject ? await getSubjectId(userId, subject) : task?.subjectId ?? null;
@@ -51,7 +46,7 @@ export async function POST(request) {
         subjectId,
         taskId: task?.id ?? null,
         startedAt: new Date(),
-        endedAt: null,
+        endedAt: null, // NULL = still running
         durationMin: 0,
       },
       include: activeInclude,

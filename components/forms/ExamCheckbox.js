@@ -1,7 +1,9 @@
 "use client";
-
-// "This is an exam" checkbox, shared by TaskForm and EventForm.
-// onChange gets true/false (not the event), so it works with the forms' setForm calls.
+// components/forms/ExamCheckbox.js
+// The "This is an exam" checkbox, shared by TaskForm and EventForm.
+// Exams show up in the countdown on the Today page.
+// onChange receives true/false (not the click event), so the forms can just do
+// onChange={(isExam) => setForm({ ...form, isExam })}.
 export default function ExamCheckbox({ checked, onChange, hint }) {
   return (
     <label htmlFor="isExam" className="mb-4 flex cursor-pointer items-start gap-2.5">

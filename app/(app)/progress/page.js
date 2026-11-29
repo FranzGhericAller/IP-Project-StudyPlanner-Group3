@@ -1,34 +1,30 @@
+// ============================================================================
+// /progress  -  weekly goal, streak, this week by day, and time per subject
+// Server component: loads rows with Prisma, lib/progress.js does the maths,
+// <ProgressView> draws it.
+// ============================================================================
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { buildProgress } from "@/lib/progress";
 import BackLink from "@/components/common/BackLink";
 import ProgressView from "@/components/progress/ProgressView";
-import { buildProgress } from "@/lib/progress";
 
 export const dynamic = "force-dynamic"; // always fresh data, no caching
 
-// Progress: weekly goal, streak, this week by day and hours per subject.
 export default async function ProgressPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = session.user.id;
 
   const [user, sessions, subjects, doneTasks] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { timezone: true, weeklyGoalMin: true },
-    }),
-    // finished study sessions only (a running timer has no end yet)
+    prisma.user.findUnique({ where: { id: userId }, select: { timezone: true, weeklyGoalMin: true } }),
+    // finished study sessions only (a running timer has no endedAt yet)
     prisma.studySession.findMany({
       where: { userId, endedAt: { not: null }, durationMin: { gt: 0 } },
       orderBy: { startedAt: "desc" },
       take: 10000,
-      select: {
-        startedAt: true,
-        durationMin: true,
-        subjectId: true,
-        task: { select: { subjectId: true } },
-      },
+      select: { startedAt: true, durationMin: true, subjectId: true, task: { select: { subjectId: true } } },
     }),
     prisma.subject.findMany({ where: { userId }, select: { id: true, name: true } }),
     prisma.task.findMany({
@@ -42,12 +38,12 @@ export default async function ProgressPage() {
     sessions: sessions.map((s) => ({
       startedAt: s.startedAt,
       durationMin: s.durationMin,
-      // the session's own subject, otherwise its task's subject
+      // the session's own subject, otherwise the subject of its task
       subjectId: s.subjectId ?? s.task?.subjectId ?? null,
     })),
-    subjectNames: Object.fromEntries(subjects.map((s) => [s.id, s.name])),
+    subjectNames: Object.fromEntries(subjects.map((s) => [s.id, s.name])), // { id: name }
     doneTasks,
-    tz: user?.timezone || "Asia/Manila",
+    tz: user?.timezone,
     goalMin: user?.weeklyGoalMin ?? 600,
   });
 

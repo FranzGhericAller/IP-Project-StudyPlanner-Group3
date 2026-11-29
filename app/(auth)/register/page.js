@@ -1,5 +1,9 @@
 "use client";
-
+// ============================================================================
+// /register
+// Create an account with name, email and password (or sign up with Google).
+// Flow: POST /api/register  ->  then log in right away  ->  go to the dashboard.
+// ============================================================================
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,13 +21,14 @@ export default function RegisterPage() {
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // update("email") returns an onChange handler that saves that one field.
   function update(field) {
     return (e) => setForm({ ...form, [field]: e.target.value });
   }
 
+  // Browser-side checks. The server checks again (lib/validators.js -> registerSchema).
   function validate() {
     const found = {};
     if (!form.name.trim()) found.name = "Name is required.";
@@ -39,11 +44,11 @@ export default function RegisterPage() {
     const found = validate();
     setErrors(found);
     setFormError("");
-    setNotice("");
     if (Object.keys(found).length > 0) return;
 
     setLoading(true);
 
+    // 1) create the account
     const { ok, data } = await callApi("/api/register", "POST", {
       name: form.name,
       email: form.email,
@@ -51,11 +56,12 @@ export default function RegisterPage() {
     });
     if (!ok) {
       setLoading(false);
-      if (data.errors) setErrors(data.errors);
+      if (data.errors) setErrors(data.errors); // e.g. "An account with this email already exists."
       else setFormError(data.message || "Something went wrong. Try again.");
       return;
     }
 
+    // 2) log in with the same email and password
     const login = await signIn("credentials", {
       email: form.email.trim().toLowerCase(),
       password: form.password,
@@ -63,6 +69,7 @@ export default function RegisterPage() {
     });
     setLoading(false);
 
+    // 3) dashboard (or the login page, in the rare case the auto-login failed)
     router.push(login?.error ? "/login" : "/");
     router.refresh();
   }
@@ -80,10 +87,7 @@ export default function RegisterPage() {
         </>
       }
     >
-      <GoogleButton
-        label="Sign up with Google"
-        onClick={() => signIn("google", { callbackUrl: "/" })}
-      />
+      <GoogleButton label="Sign up with Google" onClick={() => signIn("google", { callbackUrl: "/" })} />
 
       <div className="my-5 flex items-center gap-3 text-xs text-inksoft">
         <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
@@ -141,7 +145,6 @@ export default function RegisterPage() {
         </Field>
 
         <Alert>{formError}</Alert>
-        <Alert type="info">{notice}</Alert>
 
         <button
           type="submit"

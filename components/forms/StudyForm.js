@@ -1,5 +1,10 @@
 "use client";
-
+// ============================================================================
+// components/forms/StudyForm.js  (used by /study/new)
+// "Log study time": type how many minutes you studied. Posts to /api/study-sessions.
+// (The live timer on the dashboard is the other way to record study time.)
+//   tasks = [{ id, title }] for the "Linked task" dropdown
+// ============================================================================
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import FormPage from "@/components/forms/FormPage";
@@ -7,7 +12,6 @@ import Field from "@/components/forms/Field";
 import { callApi } from "@/lib/callApi";
 import { inputClass } from "@/lib/ui";
 
-// tasks = [{ id, title }] for the "linked task" dropdown
 export default function StudyForm({ tasks }) {
   const router = useRouter();
   const [form, setForm] = useState({ minutes: "", subject: "", taskId: "", startedAt: "" });
@@ -35,7 +39,8 @@ export default function StudyForm({ tasks }) {
       minutes,
       subject: form.subject,
       taskId: form.taskId,
-      startedAt: form.startedAt ? new Date(form.startedAt).toISOString() : "", // blank = now
+      // blank = "I just finished" (the server works out the start time)
+      startedAt: form.startedAt ? new Date(form.startedAt).toISOString() : "",
     });
     setLoading(false);
 
@@ -66,7 +71,7 @@ export default function StudyForm({ tasks }) {
           value={form.minutes}
           onChange={update("minutes")}
           placeholder="e.g. 45"
-          className={`${inputClass} ${errors.minutes ? "border-rose-400" : ""}`}
+          className={`${inputClass} ${errors.minutes ? "border-rose-400 dark:border-rose-500" : ""}`}
         />
       </Field>
 
@@ -97,10 +102,10 @@ export default function StudyForm({ tasks }) {
           type="datetime-local"
           value={form.startedAt}
           onChange={update("startedAt")}
-          className={inputClass}
+          className={`${inputClass} dark:[color-scheme:dark]`}
         />
       </Field>
-      <p className="-mt-2 mb-4 text-xs text-inksoft">Leave blank to use the current time.</p>
+      <p className="-mt-2 mb-4 text-xs text-inksoft">Leave blank if you just finished studying.</p>
     </FormPage>
   );
 }

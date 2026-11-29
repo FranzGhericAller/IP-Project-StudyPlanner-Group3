@@ -1,15 +1,32 @@
-// DB design for the Study Planner. each model = 1 MySQL table
-// after editing this run: npx prisma migrate dev --name what_changed
+// ============================================================================
+// prisma/schema.prisma - the database design for the Study Planner.
+//
+// Each `model` becomes one MySQL table (the table name is in @@map at the
+// bottom of the model). Each line inside is a column:
+//   name  Type  @attributes
+//   ?            = the column can be NULL (optional)
+//   @id          = primary key           @unique = no two rows may share the value
+//   @default(x)  = value used when none is given
+//   @relation    = foreign key to another table
+//   onDelete: Cascade = delete this row when its parent row is deleted
+//   onDelete: SetNull = keep this row, just empty the link
+//
+// After changing this file, create a migration (a .sql file) with:
+//   npx prisma migrate dev --name what_changed
+// Teammates then apply it with: npx prisma migrate deploy
+// ============================================================================
 
 generator client {
   provider = "prisma-client"
   output   = "../lib/generated/prisma"
 }
 
+// The database URL is not here: Prisma 7 reads it from prisma.config.ts (which reads .env).
 datasource db {
   provider = "mysql"
 }
 
+// ---------- enums: columns that only allow a fixed list of values ----------
 
 enum Priority {
   HIGH
@@ -22,15 +39,23 @@ enum TaskStatus {
   DONE
 }
 
-enum EventSource {
-  LOCAL
-  GCAL   // synced from Google Calendar (planned)
+// Where a task came from
+enum TaskSource {
+  LOCAL  // made in the app
+  GTASKS // imported from Google Tasks
 }
 
+// Where an event came from
+enum EventSource {
+  LOCAL  // made in the app (it can still be copied to Google Calendar)
+  GCAL   // imported from Google Calendar
+}
+
+// What kind of attachment a resource is
 enum ResourceProvider {
-  DRIVE
-  LOCAL  // uploaded file (planned)
-  LINK
+  DRIVE  // a Google Drive / Docs link
+  LOCAL  // a file uploaded into the app (saved in /storage/uploads)
+  LINK   // any other link (not used by the app yet)
 }
 
 enum SyncStatus {
@@ -49,13 +74,13 @@ model User {
   image         String?   @db.Text
   passwordHash  String?   @db.VarChar(255) // null for Google-only accounts
 
-  // settings page stuff (not saved from the page yet)
-  timezone           String  @default("Asia/Manila")
-  emailNotifications Boolean @default(true)
+  // settings (saved from the Settings and Progress pages)
+  timezone           String  @default("Asia/Manila") // decides what "today" means for this user
+  emailNotifications Boolean @default(true)          // not shown in the app anymore (no emails are sent)
   darkMode           Boolean @default(false)
-  autoSync           Boolean @default(true)
-  autoSyncMinutes    Int     @default(1)
-  weeklyGoalMin      Int     @default(600) // weekly study goal in minutes (10 h)
+  autoSync           Boolean @default(true)          // sync with Google automatically
+  autoSyncMinutes    Int     @default(1)             // ...every this many minutes
+  weeklyGoalMin      Int     @default(600)           // weekly study goal in minutes (10 h)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -72,6 +97,8 @@ model User {
   @@map("users")
 }
 
+// A login method linked to a user. For Google, this row holds the tokens we
+// use to call the Google Calendar and Tasks APIs (see lib/google/client.js).
 model Account {
   id                String  @id @default(cuid())
   userId            String
@@ -144,14 +171,16 @@ model Task {
   priority    Priority   @default(MED)
   status      TaskStatus @default(TODO)
   dueAt       DateTime?  @db.DateTime(3)
-  completedAt DateTime?  @db.DateTime(3)
+  completedAt DateTime?  @db.DateTime(3) // when it was ticked done (for the Progress page)
   isExam      Boolean    @default(false) // shown in the Today page exam countdown
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
-  source           TaskSource @default(LOCAL)
-  googleTaskListId String?    @db.VarChar(255)
-  googleTaskId     String?    @db.VarChar(255)
-  linkedGoogleEventId String? @db.VarChar(255) // the Calendar event this task was merged with (its time comes from there)
+
+  // Google Tasks link (NULL for tasks that only live in the app)
+  source              TaskSource @default(LOCAL)
+  googleTaskListId    String?    @db.VarChar(255)
+  googleTaskId        String?    @db.VarChar(255)
+  linkedGoogleEventId String?    @db.VarChar(255) // the Calendar event this task was merged with (its time comes from there)
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   subject       Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
@@ -164,7 +193,8 @@ model Task {
   @@map("tasks")
 }
 
-// source: LOCAL = added in the app, GCAL = from Google (later)
+// Calendar events (exams, classes, meetings). Deleting a Google-linked event
+// only sets deletedAt ("soft delete") so the next sync doesn't bring it back.
 model Event {
   id               String      @id @default(cuid())
   userId           String
@@ -197,7 +227,8 @@ model Event {
   @@map("events")
 }
 
-// logged study time, can be linked to a task
+// Logged study time, optionally linked to a task.
+// endedAt = NULL means the study timer for this session is still running.
 model StudySession {
   id          String    @id @default(cuid())
   userId      String
@@ -247,7 +278,8 @@ model Resource {
   @@map("resources")
 }
 
-// for Google Calendar sync (not used yet)
+// Remembers how far each Google sync got, so the next sync only downloads changes.
+// calendarId = "primary" for Google Calendar, "tasks:<listId>" for each Google Tasks list.
 model SyncState {
   id               String     @id @default(cuid())
   userId           String
@@ -264,9 +296,4 @@ model SyncState {
 
   @@unique([userId, calendarId])
   @@map("sync_states")
-}
-
-enum TaskSource {
-  LOCAL
-  GTASKS
 }

@@ -1,9 +1,14 @@
 "use client";
-
-import { useEffect, useState } from "react";
+// ============================================================================
+// components/today/TodayView.js  (used by app/(app)/today/page.js)
+// Draws the Today page from the `data` that lib/today.js built on the server:
+// workload warning, Overdue, Today, Exam countdown, Coming up (next 7 days).
+// Ticking a task saves it right away; clicking a title opens the DetailPanel.
+// ============================================================================
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import DetailPanel from "@/components/dashboard/DetailPanel";
+import DetailPanel from "@/components/common/DetailPanel";
 import GoogleBadge from "@/components/common/GoogleBadge";
 import Alert from "@/components/common/Alert";
 import { callApi } from "@/lib/callApi";
@@ -178,20 +183,28 @@ export default function TodayView({ data }) {
   const router = useRouter();
   const { tz } = data;
 
-  const [overrides, setOverrides] = useState({}); // taskId -> done, shown until the refresh lands
+  // "Optimistic" ticks: when you tick a task we show it as done at once
+  // (taskId -> true/false here), before the server's fresh data arrives.
+  const [overrides, setOverrides] = useState({});
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(null); // item open in the DetailPanel
   const [showAllOverdue, setShowAllOverdue] = useState(false);
   const [showFinished, setShowFinished] = useState(false);
 
-  // fresh data from the server replaces the optimistic state
-  useEffect(() => {
+  // When fresh data arrives from the server (after router.refresh()), it is the
+  // truth, so the optimistic ticks are dropped. This is React's recommended
+  // "adjust state when a prop changes" pattern: compare with the previous value
+  // during render, instead of using an effect (which would draw twice).
+  const [lastData, setLastData] = useState(data);
+  if (data !== lastData) {
+    setLastData(data);
     setOverrides({});
-  }, [data]);
+  }
 
   const isDone = (item) => overrides[item.refId] ?? item.done;
   const open = (item) => setSelected({ kind: item.kind, id: item.refId });
 
+  // Tick / un-tick: show it right away, save it, and undo the tick if saving fails.
   async function toggle(item) {
     const nextDone = !isDone(item);
     setError("");

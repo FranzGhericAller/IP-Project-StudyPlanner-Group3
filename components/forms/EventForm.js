@@ -1,19 +1,20 @@
 "use client";
-
+// ============================================================================
+// components/forms/EventForm.js
+// ONE form for both "Add event" and "Edit event":
+//   no eventId -> Add:  POST /api/events
+//   eventId    -> Edit: PUT  /api/events/:id   (plus a Delete button)
+//   linked     -> the event is also in Google Calendar (shows a note)
+//   allDay     -> an all-day event from Google (changes stay in the planner)
+// ============================================================================
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import FormPage from "@/components/forms/FormPage";
 import Field from "@/components/forms/Field";
 import ExamCheckbox from "@/components/forms/ExamCheckbox";
 import { callApi } from "@/lib/callApi";
+import { toLocalInput } from "@/lib/format";
 import { inputClass } from "@/lib/ui";
-
-function toLocalInput(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export default function EventForm({ eventId, initial, linked = false, allDay = false }) {
   const editing = Boolean(eventId);
@@ -36,6 +37,7 @@ export default function EventForm({ eventId, initial, linked = false, allDay = f
     return (e) => setForm({ ...form, [field]: e.target.value });
   }
 
+  // Browser-side checks (the server checks again with eventSchema).
   function validate() {
     const found = {};
     if (!form.title.trim()) found.title = "Title is required.";
@@ -55,18 +57,14 @@ export default function EventForm({ eventId, initial, linked = false, allDay = f
     if (Object.keys(found).length > 0) return;
 
     setLoading(true);
-    const { ok, data } = await callApi(
-      editing ? `/api/events/${eventId}` : "/api/events",
-      editing ? "PUT" : "POST",
-      {
-        title: form.title,
-        subject: form.subject,
-        description: form.description,
-        isExam: form.isExam,
-        startAt: new Date(form.startAt).toISOString(),
-        endAt: new Date(form.endAt).toISOString(),
-      }
-    );
+    const { ok, data } = await callApi(editing ? `/api/events/${eventId}` : "/api/events", editing ? "PUT" : "POST", {
+      title: form.title,
+      subject: form.subject,
+      description: form.description,
+      isExam: form.isExam,
+      startAt: new Date(form.startAt).toISOString(),
+      endAt: new Date(form.endAt).toISOString(),
+    });
     setLoading(false);
 
     if (!ok) {
@@ -106,8 +104,8 @@ export default function EventForm({ eventId, initial, linked = false, allDay = f
     >
       {editing && allDay && (
         <p className="mb-4 rounded-md bg-amber-50 dark:bg-amber-950/70 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          This is an all-day event from Google Calendar. Changes made here are saved in the planner
-          only and are not sent to Google.
+          This is an all-day event from Google Calendar. Changes made here are saved in the planner only and are not
+          sent to Google.
         </p>
       )}
       {editing && linked && !allDay && (
@@ -178,9 +176,7 @@ export default function EventForm({ eventId, initial, linked = false, allDay = f
       {editing && (
         <div className="mt-8 border-t border-neutral-200 dark:border-neutral-800 pt-5">
           <p className="mb-3 text-xs text-inksoft">
-            {linked
-              ? "Deleting also removes this event from Google Calendar."
-              : "Deleting an event can't be undone."}
+            {linked ? "Deleting also removes this event from Google Calendar." : "Deleting an event can't be undone."}
           </p>
           <button
             type="button"

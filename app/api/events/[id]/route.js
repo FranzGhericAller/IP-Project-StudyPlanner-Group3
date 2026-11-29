@@ -1,8 +1,15 @@
+// /api/events/:id   (one event)
+//   GET    -> details for the side panel (with its attachments)
+//   PUT    -> edit the event
+//   DELETE -> delete the event (and its uploaded files)
+//
+// Same safety rule as the tasks routes: `userId` is always in the "where".
+// `deletedAt: null` skips events that were deleted (soft delete, see DELETE).
 import { prisma } from "@/lib/db";
 import { eventSchema } from "@/lib/validators";
 import { getSubjectId } from "@/lib/subjects";
-import { pushEventUpdate, pushEventDelete } from "@/lib/pushEvents";
-import { resourceSelect } from "@/lib/resources";
+import { deleteResources, resourceSelect } from "@/lib/resources";
+import { pushEventUpdate, pushEventDelete } from "@/lib/google/pushEvents";
 import {
   getUserId,
   readJson,
@@ -13,7 +20,7 @@ import {
   serverError,
 } from "@/lib/apiHelpers";
 
-// GET /api/events/:id: details for the side panel
+// GET /api/events/:id
 export async function GET(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -35,7 +42,7 @@ export async function GET(request, { params }) {
   }
 }
 
-// PUT /api/events/:id: edit an event
+// PUT /api/events/:id   body: the same fields as "Add event"
 export async function PUT(request, { params }) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -58,7 +65,7 @@ export async function PUT(request, { params }) {
         description: description || null,
         startAt,
         endAt,
-        ...(isExam !== undefined && { isExam }),
+        ...(isExam !== undefined && { isExam }), // only change it if the form sent it
       },
     });
     if (result.count === 0) return notFound();
@@ -83,11 +90,17 @@ export async function DELETE(request, { params }) {
     });
     if (!event) return notFound();
 
+    // Attachments go away with the event (files on disk + rows).
+    await deleteResources({ eventId: id, userId });
+
     if (event.googleEventId) {
-      // linked to Google: delete there, then hide it here (soft delete)
+      // Linked to Google: delete it there, then only HIDE our row (soft delete).
+      // Keeping the row stops the next sync from importing the event again
+      // before Google has finished deleting it.
       await pushEventDelete(userId, id);
       await prisma.event.updateMany({ where: { id, userId }, data: { deletedAt: new Date() } });
     } else {
+      // Only in the app: really delete the row.
       await prisma.event.deleteMany({ where: { id, userId } });
     }
     return Response.json({ ok: true });

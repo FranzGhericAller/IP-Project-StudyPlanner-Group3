@@ -1,7 +1,10 @@
+// /api/tasks
+//   GET  -> list all my tasks
+//   POST -> add a task (and copy it to Google Tasks if Google is connected)
 import { prisma } from "@/lib/db";
 import { taskSchema } from "@/lib/validators";
 import { getSubjectId } from "@/lib/subjects";
-import { pushTaskCreate } from "@/lib/pushTasks";
+import { pushTaskCreate } from "@/lib/google/pushTasks";
 import {
   getUserId,
   readJson,
@@ -18,9 +21,9 @@ export async function GET() {
 
   try {
     const tasks = await prisma.task.findMany({
-      where: { userId },
+      where: { userId }, // only MY tasks
       orderBy: { createdAt: "desc" },
-      include: { subject: { select: { name: true } } },
+      include: { subject: { select: { name: true } } }, // also load the subject's name
     });
     return Response.json({ tasks });
   } catch (e) {
@@ -29,7 +32,7 @@ export async function GET() {
   }
 }
 
-// POST /api/tasks: add a task (also created in Google Tasks if connected)
+// POST /api/tasks: add a task
 export async function POST(request) {
   const userId = await getUserId();
   if (!userId) return unauthorized();
@@ -42,11 +45,12 @@ export async function POST(request) {
   const { title, subject, dueAt, priority, notes, isExam } = parsed.data;
 
   try {
-    const subjectId = await getSubjectId(userId, subject);
+    const subjectId = await getSubjectId(userId, subject); // "Web Dev" -> its id (created if new)
     const task = await prisma.task.create({
       data: { userId, subjectId, title, notes: notes || null, priority, dueAt, isExam: isExam ?? false },
     });
-    await pushTaskCreate(userId, task.id); // never throws, a Google problem won't block saving
+    // Copy to Google Tasks. This never throws, so a Google problem can't undo the save.
+    await pushTaskCreate(userId, task.id);
     return Response.json({ ok: true, task }, { status: 201 });
   } catch (e) {
     console.error("Create task failed:", e);
