@@ -44,15 +44,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# AI assistant tooling
-/.agents/
-/.claude/
-/.cursor/
-/.devin/
-/.windsurf/
-/skills-lock.json
-/AGENTS.md
-/CLAUDE.md
-
-#Ignore uploaded files
+# uploaded files (see lib/resources.js)
 /storage
